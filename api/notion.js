@@ -1,11 +1,20 @@
-// api/notion.js — Vercel Serverless Function (read-only)
+// api/notion.js — Vercel Serverless Function
+
+async function parseBody(req) {
+  if (req.body && typeof req.body === 'object') return req.body;
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', c => raw += c);
+    req.on('end', () => { try { resolve(JSON.parse(raw || '{}')); } catch(e) { reject(e); } });
+    req.on('error', reject);
+  });
+}
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(200).end();
-  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
 
   const NOTION_TOKEN    = process.env.NOTION_TOKEN;
   const PROGETTI_DB_ID  = process.env.NOTION_DATABASE_ID;
@@ -20,6 +29,46 @@ export default async function handler(req, res) {
     'Notion-Version': '2022-06-28',
     'Content-Type': 'application/json',
   };
+
+  // ── PATCH: update stato and/or importo of an existing fattura ──────────────
+  if (req.method === 'PATCH') {
+    const { pageId, stato, importo } = await parseBody(req);
+    if (!pageId) return res.status(400).json({ error: 'pageId required' });
+    const properties = {};
+    if (stato !== undefined)  properties['Stato']   = { select: { name: stato } };
+    if (importo !== undefined) properties['Importo'] = { number: parseFloat(importo) };
+    const r = await fetch(`https://api.notion.com/v1/pages/${pageId}`, {
+      method: 'PATCH', headers, body: JSON.stringify({ properties }),
+    });
+    const data = await r.json();
+    if (!r.ok) return res.status(r.status).json(data);
+    return res.status(200).json({ ok: true });
+  }
+
+  // ── POST: create a new fattura ─────────────────────────────────────────────
+  if (req.method === 'POST') {
+    const { nome, tipoVoce, meseCompetenza, importo, stato, progettoId } = await parseBody(req);
+    if (!tipoVoce || !meseCompetenza || importo === undefined) {
+      return res.status(400).json({ error: 'tipoVoce, meseCompetenza, importo required' });
+    }
+    const properties = {
+      'Nome':              { title: [{ text: { content: nome || `${tipoVoce} ${meseCompetenza}` } }] },
+      'Tipo Voce':         { select: { name: tipoVoce } },
+      'Mese di competenza':{ date:   { start: `${meseCompetenza}-01` } },
+      'Importo':           { number: parseFloat(importo) },
+      'Stato':             { select: { name: stato || 'Da emettere' } },
+      ...(progettoId ? { 'Progetto': { relation: [{ id: progettoId }] } } : {}),
+    };
+    const r = await fetch('https://api.notion.com/v1/pages', {
+      method: 'POST', headers,
+      body: JSON.stringify({ parent: { database_id: FATTURE_DB_ID }, properties }),
+    });
+    const data = await r.json();
+    if (!r.ok) return res.status(r.status).json(data);
+    return res.status(201).json({ ok: true, id: data.id });
+  }
+
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
 
   async function queryAll(dbId, extraBody = {}) {
     const results = [];

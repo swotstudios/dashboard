@@ -1,9 +1,10 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { RefreshCw, TrendingUp, TrendingDown } from 'lucide-react';
+import { RefreshCw, TrendingUp, TrendingDown, Plus } from 'lucide-react';
 import MetricCard from './components/MetricCard.jsx';
 import ForecastChart from './components/ForecastChart.jsx';
 import ClientTable from './components/ClientTable.jsx';
 import MonthDrawer from './components/MonthDrawer.jsx';
+import NewFatturaModal from './components/NewFatturaModal.jsx';
 import { fetchData } from './lib/notion.js';
 import {
   buildMonthlyRevenue, buildUnatantum, buildLabels, getYearSplit,
@@ -44,6 +45,7 @@ export default function App() {
   const [filterServizio, setFilterServizio] = useState(null);
   const [filterStato, setFilterStato]       = useState('attivi');
   const [selectedMonth, setSelectedMonth]   = useState(null);
+  const [showNewFattura, setShowNewFattura] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -138,6 +140,14 @@ export default function App() {
     [allMrrFatture]
   );
 
+  const clientiPerModal = useMemo(() => {
+    const seen = new Set();
+    return fatture
+      .filter(f => f.progettoId && !seen.has(f.progettoId) && seen.add(f.progettoId))
+      .map(f => ({ progettoId: f.progettoId, cliente: f.cliente }))
+      .sort((a, b) => a.cliente.localeCompare(b.cliente));
+  }, [fatture]);
+
   return (
     <div className="dash-root" style={{ maxWidth: '1200px', margin: '0 auto', padding: '2rem 1.5rem' }}>
 
@@ -149,6 +159,16 @@ export default function App() {
           </p>
           <h1 style={{ fontSize: '20px', fontWeight: 400, letterSpacing: '-.02em' }}>revenue dashboard</h1>
         </div>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+        <button onClick={() => setShowNewFattura(true)} style={{
+          display: 'flex', alignItems: 'center', gap: '6px',
+          fontSize: '11px', fontFamily: 'var(--mono)', color: 'var(--accent)',
+          padding: '6px 14px', border: '0.5px solid var(--accent)',
+          borderRadius: 'var(--radius)', background: 'rgba(200,240,74,0.07)', cursor: 'pointer',
+        }}>
+          <Plus size={12} />
+          nuova voce
+        </button>
         <button onClick={load} disabled={loading} style={{
           display: 'flex', alignItems: 'center', gap: '6px',
           fontSize: '11px', fontFamily: 'var(--mono)', color: '#6b6b6b',
@@ -159,6 +179,7 @@ export default function App() {
           <RefreshCw size={12} style={{ animation: loading ? 'spin 1s linear infinite' : 'none' }} />
           aggiorna
         </button>
+        </div>
       </div>
 
       {/* ── Filter Bar ── */}
@@ -247,6 +268,15 @@ export default function App() {
           ym={selectedMonth}
           fatture={filteredFatture}
           onClose={() => setSelectedMonth(null)}
+          onReload={load}
+        />
+      )}
+
+      {showNewFattura && (
+        <NewFatturaModal
+          clienti={clientiPerModal}
+          onClose={() => setShowNewFattura(false)}
+          onReload={load}
         />
       )}
 
