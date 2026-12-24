@@ -1,5 +1,7 @@
 // api/ops.js — Vercel Serverless Function (read-only): tasks, calls, roadmap per client
 
+import { checkAccess, pageBelongsTo } from './_auth.js';
+
 // Database IDs (not secrets). Override with env vars if the databases ever move.
 const DB = {
   calls:   process.env.NOTION_CALLS_DB_ID   || '440f4d7241f38152acbef198b1661f4e',
@@ -14,12 +16,79 @@ const day  = d => (d?.start ? d.start.slice(0, 10) : null);
 const ids  = rel => (rel ?? []).map(r => r.id);
 const names = ms => (ms ?? []).map(o => o.name);
 
+// ── writes ───────────────────────────────────────────────────────────────────
+
+const title  = v => ({ title: [{ text: { content: String(v).slice(0, 2000) } }] });
+const rich   = v => ({ rich_text: v ? [{ text: { content: String(v).slice(0, 2000) } }] : [] });
+const date   = v => ({ date: v ? { start: v } : null });
+const select = v => ({ select: v ? { name: v } : null });
+const status = v => ({ status: { name: v } });
+const rel    = v => ({ relation: v ? [{ id: v }] : [] });
+
+// Only these fields can ever be written: request key -> [Notion property, encoder]
+const FIELDS = {
+  task: {
+    title: ['Task', title], status: ['Status', status], priorita: ['Priorità', status],
+    scadenza: ['Scadenza', date], note: ['Note', rich], progettoId: ['Progetti', rel],
+  },
+  call: { titolo: ['Titolo', title], tipo: ['Tipo', select], data: ['Data', date], progettoId: ['Cliente', rel] },
+  milestone: {
+    nome: ['Milestone', title], status: ['Status', status], inizio: ['Inizio', date],
+    scadenza: ['Scadenza', date], progettoId: ['Progetti', rel],
+  },
+  client: {
+    prossimoContatto: ['Prossimo contatto', date], ultimoFollowUp: ['Ultimo Follow Up', date],
+    note: ['Note', rich], umore: ['Umore Cliente', select], fase: ['Fase', select],
+  },
+};
+const REQUIRED = { task: 'title', call: 'titolo', milestone: 'nome' };
+
+async function readBody(req) {
+  if (req.body && typeof req.body === 'object') return req.body;
+  let raw = '';
+  for await (const chunk of req) raw += chunk;
+  return JSON.parse(raw || '{}');
+}
+
+async function write(req, res, { token, headers, progetti }) {
+  try {
+    const { kind, id, fields = {} } = await readBody(req);
+    const spec = FIELDS[kind];
+    if (!spec) return res.status(400).json({ error: 'Tipo non valido' });
+
+    const properties = {};
+    for (const [key, value] of Object.entries(fields)) {
+      if (spec[key]) properties[spec[key][0]] = spec[key][1](value);
+    }
+    if (!Object.keys(properties).length) return res.status(400).json({ error: 'Niente da salvare' });
+
+    const parents = { task: TASKS_DATA_SOURCE, call: DB.calls, milestone: DB.roadmap, client: progetti };
+    const h = { ...headers, 'Notion-Version': '2025-09-03' };
+    let r;
+    if (req.method === 'PATCH') {
+      if (!(await pageBelongsTo(id, parents[kind], token))) return res.status(403).json({ error: 'Pagina non consentita' });
+      r = await fetch(`https://api.notion.com/v1/pages/${id}`, { method: 'PATCH', headers: h, body: JSON.stringify({ properties }) });
+    } else {
+      if (!REQUIRED[kind] || !String(fields[REQUIRED[kind]] ?? '').trim()) return res.status(400).json({ error: 'Titolo obbligatorio' });
+      // calls and roadmap are addressed by database id, tasks by data source id
+      const parent = kind === 'task' ? { data_source_id: parents[kind] } : { database_id: parents[kind] };
+      const version = kind === 'task' ? '2025-09-03' : '2022-06-28';
+      r = await fetch('https://api.notion.com/v1/pages', {
+        method: 'POST', headers: { ...headers, 'Notion-Version': version }, body: JSON.stringify({ parent, properties }),
+      });
+    }
+    const data = await r.json();
+    if (!r.ok) return res.status(r.status).json({ error: data.message });
+    return res.status(200).json({ ok: true, id: data.id, url: data.url });
+  } catch (e) {
+    return res.status(500).json({ error: String(e.message ?? e) });
+  }
+}
+
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-  if (req.method === 'OPTIONS') return res.status(200).end();
-  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  res.setHeader('Cache-Control', 'no-store');
+  if (!['GET', 'POST', 'PATCH'].includes(req.method)) return res.status(405).json({ error: 'Method not allowed' });
+  if (!checkAccess(req, res)) return;
 
   const NOTION_TOKEN   = process.env.NOTION_TOKEN;
   const PROGETTI_DB_ID = process.env.NOTION_DATABASE_ID;
@@ -32,6 +101,8 @@ export default async function handler(req, res) {
     'Notion-Version': '2022-06-28',
     'Content-Type': 'application/json',
   };
+
+  if (req.method !== 'GET') return write(req, res, { token: NOTION_TOKEN, headers, progetti: PROGETTI_DB_ID });
 
   async function queryAll(path, version = '2022-06-28') {
     const results = [];
@@ -141,7 +212,6 @@ export default async function handler(req, res) {
     };
   });
 
-  res.setHeader('Cache-Control', 'no-store');
   return res.status(200).json({
     clienti, tasks, calls, milestones, errors,
     generatedAt: new Date().toISOString(),

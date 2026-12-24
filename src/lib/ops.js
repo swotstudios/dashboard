@@ -1,8 +1,8 @@
-export async function fetchOps() {
-  const r = await fetch('/api/ops');
-  if (!r.ok) throw new Error(`Notion fetch error: ${r.status}`);
-  return r.json(); // { clienti, tasks, calls, milestones, errors, generatedAt }
-}
+import { api } from './api.js';
+
+export const fetchOps = () => api('/api/ops'); // { clienti, tasks, calls, milestones, errors, generatedAt }
+export const createItem = (kind, fields) => api('/api/ops', { method: 'POST', body: { kind, fields } });
+export const updateItem = (kind, id, fields) => api('/api/ops', { method: 'PATCH', body: { kind, id, fields } });
 
 // ── dates (all as local 'YYYY-MM-DD' strings) ─────────────────────────────────
 

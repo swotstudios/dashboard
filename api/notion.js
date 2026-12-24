@@ -1,5 +1,7 @@
 // api/notion.js — Vercel Serverless Function
 
+import { checkAccess, pageBelongsTo } from './_auth.js';
+
 async function parseBody(req) {
   if (req.body && typeof req.body === 'object') return req.body;
   return new Promise((resolve, reject) => {
@@ -11,10 +13,8 @@ async function parseBody(req) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-  if (req.method === 'OPTIONS') return res.status(200).end();
+  res.setHeader('Cache-Control', 'no-store');
+  if (!checkAccess(req, res)) return;
 
   const NOTION_TOKEN    = process.env.NOTION_TOKEN;
   const PROGETTI_DB_ID  = process.env.NOTION_DATABASE_ID;
@@ -34,6 +34,7 @@ export default async function handler(req, res) {
   if (req.method === 'PATCH') {
     const { pageId, stato, importo } = await parseBody(req);
     if (!pageId) return res.status(400).json({ error: 'pageId required' });
+    if (!(await pageBelongsTo(pageId, FATTURE_DB_ID, NOTION_TOKEN))) return res.status(403).json({ error: 'Pagina non consentita' });
     const properties = {};
     if (stato !== undefined)  properties['Stato']   = { select: { name: stato } };
     if (importo !== undefined) properties['Importo'] = { number: parseFloat(importo) };
