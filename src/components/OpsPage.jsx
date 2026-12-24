@@ -240,7 +240,7 @@ function Agenda({ items, today }) {
       {items.length === 0 && <p style={{ ...mono, fontSize: '12px', color: '#555' }}>niente in scadenza</p>}
       {shown.map((it, i) => (
         <div key={i} className="agenda-row" style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '5px 0', borderBottom: '0.5px solid rgba(255,255,255,0.04)' }}>
-          <span className="agenda-date" style={{ ...mono, fontSize: '10px', width: '118px', flexShrink: 0, whiteSpace: 'nowrap', color: it.overdue ? '#e05252' : '#6b6b6b' }}>
+          <span className="agenda-date" style={{ ...mono, fontSize: '10px', width: '134px', flexShrink: 0, whiteSpace: 'nowrap', color: it.overdue ? '#e05252' : '#6b6b6b' }}>
             {fmtDay(it.date, today)} · {relDay(it.date, today)}
           </span>
           {AGENDA_ICON[it.type]}
