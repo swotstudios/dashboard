@@ -1,10 +1,11 @@
 import React from 'react';
 
-export default function MetricCard({ label, value, sub, accent }) {
+export default function MetricCard({ label, value, sub, accent, danger }) {
+  const tone = danger ? 'var(--red)' : accent ? 'var(--accent)' : null;
   return (
     <div style={{
       background: 'var(--surface)',
-      border: `0.5px solid ${accent ? 'var(--accent)' : 'var(--border)'}`,
+      border: `0.5px solid ${tone ?? 'var(--border)'}`,
       borderRadius: 'var(--radius-lg)',
       padding: '1rem 1.25rem',
     }}>
@@ -15,7 +16,7 @@ export default function MetricCard({ label, value, sub, accent }) {
         fontSize: '24px',
         fontWeight: 500,
         fontFamily: 'var(--mono)',
-        color: accent ? 'var(--accent)' : 'var(--text)',
+        color: tone ?? 'var(--text)',
         letterSpacing: '-.02em',
       }}>
         {value}

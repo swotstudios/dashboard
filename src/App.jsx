@@ -5,6 +5,7 @@ import ForecastChart from './components/ForecastChart.jsx';
 import ClientTable from './components/ClientTable.jsx';
 import MonthDrawer from './components/MonthDrawer.jsx';
 import NewFatturaModal from './components/NewFatturaModal.jsx';
+import OpsPage from './components/OpsPage.jsx';
 import { fetchData } from './lib/notion.js';
 import {
   buildMonthlyRevenue, buildUnatantum, buildLabels, getYearSplit,
@@ -46,6 +47,12 @@ export default function App() {
   const [filterStato, setFilterStato]       = useState('attivi');
   const [selectedMonth, setSelectedMonth]   = useState(null);
   const [showNewFattura, setShowNewFattura] = useState(false);
+
+  const [page, setPageState] = useState(() => (window.location.hash === '#operativita' ? 'ops' : 'revenue'));
+  const setPage = p => {
+    setPageState(p);
+    window.history.replaceState(null, '', p === 'ops' ? '#operativita' : window.location.pathname);
+  };
 
   const load = async () => {
     setLoading(true);
@@ -152,14 +159,16 @@ export default function App() {
     <div className="dash-root" style={{ maxWidth: '1200px', margin: '0 auto', padding: '2rem 1.5rem' }}>
 
       {/* ── Header ── */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem', flexWrap: 'wrap', gap: '8px' }}>
         <div>
           <p style={{ fontSize: '10px', fontFamily: 'var(--mono)', color: '#444', letterSpacing: '.14em', textTransform: 'uppercase', marginBottom: '4px' }}>
             swotstudios
           </p>
-          <h1 style={{ fontSize: '20px', fontWeight: 400, letterSpacing: '-.02em' }}>revenue dashboard</h1>
+          <h1 style={{ fontSize: '20px', fontWeight: 400, letterSpacing: '-.02em' }}>
+            {page === 'ops' ? 'operatività' : 'revenue dashboard'}
+          </h1>
         </div>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+        {page === 'revenue' && <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
         <button onClick={() => setShowNewFattura(true)} style={{
           display: 'flex', alignItems: 'center', gap: '6px',
           fontSize: '11px', fontFamily: 'var(--mono)', color: 'var(--accent)',
@@ -179,9 +188,24 @@ export default function App() {
           <RefreshCw size={12} style={{ animation: loading ? 'spin 1s linear infinite' : 'none' }} />
           aggiorna
         </button>
-        </div>
+        </div>}
       </div>
 
+      {/* ── Page tabs ── */}
+      <div style={{ display: 'flex', gap: '4px', marginBottom: '1.25rem', borderBottom: '0.5px solid var(--border)' }}>
+        {[['revenue', 'revenue'], ['ops', 'operatività']].map(([k, label]) => (
+          <button key={k} onClick={() => setPage(k)} style={{
+            fontSize: '12px', fontFamily: 'var(--mono)', padding: '8px 14px',
+            color: page === k ? 'var(--text)' : '#555',
+            borderBottom: `1.5px solid ${page === k ? 'var(--accent)' : 'transparent'}`,
+            marginBottom: '-0.5px', transition: 'color .12s',
+          }}>{label}</button>
+        ))}
+      </div>
+
+      <OpsPage active={page === 'ops'} />
+
+      {page === 'revenue' && (<>
       {/* ── Filter Bar ── */}
       <div style={{
         display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap',
@@ -279,6 +303,7 @@ export default function App() {
           onReload={load}
         />
       )}
+      </>)}
 
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
