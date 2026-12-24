@@ -2,10 +2,12 @@
 
 // Database IDs (not secrets). Override with env vars if the databases ever move.
 const DB = {
-  tasks:   process.env.NOTION_TASKS_DB_ID   || '8782ab3ac6b44ff88e4d4ea6b765f00f',
   calls:   process.env.NOTION_CALLS_DB_ID   || '440f4d7241f38152acbef198b1661f4e',
   roadmap: process.env.NOTION_ROADMAP_DB_ID || '3c0f4d7241f3803bacdef44752aa071d',
 };
+// The tasks database holds two data sources (one is an empty leftover), which the
+// 2022-06-28 API rejects, so tasks are read straight from their data source.
+const TASKS_DATA_SOURCE = process.env.NOTION_TASKS_DS_ID || 'd5be4f92-74e4-43b5-8b2d-498e2a978b71';
 
 const text = rt => (rt ?? []).map(t => t.plain_text).join('');
 const day  = d => (d?.start ? d.start.slice(0, 10) : null);
@@ -31,15 +33,15 @@ export default async function handler(req, res) {
     'Content-Type': 'application/json',
   };
 
-  async function queryAll(dbId) {
+  async function queryAll(path, version = '2022-06-28') {
     const results = [];
     let cursor;
     do {
       const body = { page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) };
       let data;
       for (let attempt = 0; ; attempt++) {
-        const r = await fetch(`https://api.notion.com/v1/databases/${dbId}/query`, {
-          method: 'POST', headers, body: JSON.stringify(body),
+        const r = await fetch(`https://api.notion.com/v1/${path}/query`, {
+          method: 'POST', headers: { ...headers, 'Notion-Version': version }, body: JSON.stringify(body),
         });
         if (r.status === 429 && attempt < 3) {
           const wait = Number(r.headers.get('retry-after') || 1);
@@ -57,10 +59,10 @@ export default async function handler(req, res) {
   }
 
   const sources = {
-    clienti:    () => queryAll(PROGETTI_DB_ID),
-    tasks:      () => queryAll(DB.tasks),
-    calls:      () => queryAll(DB.calls),
-    milestones: () => queryAll(DB.roadmap),
+    clienti:    () => queryAll(`databases/${PROGETTI_DB_ID}`),
+    tasks:      () => queryAll(`data_sources/${TASKS_DATA_SOURCE}`, '2025-09-03'),
+    calls:      () => queryAll(`databases/${DB.calls}`),
+    milestones: () => queryAll(`databases/${DB.roadmap}`),
   };
 
   const keys = Object.keys(sources);
