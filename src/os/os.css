@@ -280,3 +280,32 @@ a.row-title { color: inherit; text-decoration: none; }
 }
 @keyframes up { from { translate: 0 40px; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+.mrr { display: inline-block; font-size: 11px; font-weight: 500; letter-spacing: 0; color: var(--accent); background: #c8f04a17; border-radius: 6px; padding: 1px 7px; vertical-align: middle; white-space: nowrap; }
+.checkin { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; padding: 7px 0; border-top: 1px solid var(--border); }
+.checkin-name { text-align: left; font-size: 13.5px; min-width: 0; }
+.checkin-name b { margin-left: 8px; color: var(--accent); font-weight: 600; }
+.checkin .chips { flex-wrap: nowrap; }
+.time-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; margin: 8px 0 4px; }
+.time-form > select, .time-form > input, .time-form .chips input, .hours-edit input { font: 14px var(--sans); color: var(--text); color-scheme: dark; background: var(--bg); border: 1px solid var(--border2); border-radius: 8px; padding: 8px 10px; min-width: 0; outline: 0; }
+.time-form .chips { grid-column: 1 / -1; align-items: center; }
+.time-form .chips > button { font-size: 14px; padding: 8px 16px; color: var(--text); }
+.time-form .chips > button:hover { border-color: var(--accent); color: var(--accent); }
+.time-form .chips input { width: 76px; border-radius: 20px; }
+.hours-edit { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.hours-edit input { width: 62px; text-align: right; }
+.yield { border-top: 1px solid var(--border); }
+.block .yield summary { color: var(--text); }
+.yield summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 0; cursor: pointer; list-style: none; }
+.yield summary::-webkit-details-marker { display: none; }
+.yield-name em { display: block; font-style: normal; font-size: 12px; color: var(--muted); }
+.yield strong { font-size: 17px; }
+.yield strong.good { color: var(--accent); }
+.yield strong.low { color: #ffb877; }
+.yield summary i { grid-column: 1 / -1; height: 4px; border-radius: 4px; background: var(--accent); opacity: .5; }
+@media (max-width: 640px) {
+  .time-form { grid-template-columns: minmax(0, 1fr); }
+  .time-form > select, .time-form > input, .time-form .chips input, .hours-edit input { font-size: 16px; }
+  .checkin .chips { flex-basis: 100%; }
+  .checkin .chips button { flex: 1; }
+}

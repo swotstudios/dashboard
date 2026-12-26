@@ -5,6 +5,7 @@ import {
   useOS, TaskRow, Capture, Block, Tabs, Empty, PillSelect, DateCell, Prop, byUrgency, dueTone, shortDate,
   STATUS, PHASES, PHASE_TONE, MOODS, useIsPhone,
 } from './ui.jsx';
+import { CheckIn, ClientTime, Yield, Mrr } from './hours.jsx';
 
 const open = t => t.status !== 'Done';
 const rows = (list, props) => list.map(t => <TaskRow key={t.id} t={t} {...props} />);
@@ -48,6 +49,7 @@ export function Today() {
       <div className="routine"><span>{routine.text}</span><button className="btn" onClick={routine.run}>{routine.action}</button></div>
 
       <Week />
+      {now.getHours() >= 17 && <CheckIn />}
 
       <div className="split">
         <div>
@@ -63,6 +65,7 @@ export function Today() {
           {done.length > 0 && <Block icon="✅" title="Fatte oggi" count={done.length}>{rows(done)}</Block>}
         </div>
         <aside>
+          {now.getHours() < 17 && <CheckIn />}
           <Block icon="📞" title="Call in arrivo" count={calls.length}>
             {calls.map(c => <CallLine key={c.id} c={c} />)}
             {!calls.length && <Empty>Nessuna call nei prossimi 7 giorni.</Empty>}
@@ -258,14 +261,16 @@ export function Clients() {
         <input className="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Cerca cliente" />
       </header>
       <Tabs value={view} onChange={setView} tabs={[
-        ['attivi', `Attivi ${active.length}`], ['revisione', `Revisione ${review.length}`], ['lavagna', 'Lavagna'], ['tutti', 'Tutti'],
+        ['attivi', `Attivi ${active.length}`], ['revisione', `Revisione ${review.length}`], ['ore', 'Ore e resa'], ['lavagna', 'Lavagna'], ['tutti', 'Tutti'],
       ]} />
+
+      {view === 'ore' && <Yield />}
 
       {view === 'attivi' && (
         <div className="grid">
           {active.map(b => (
             <button key={b.key} className={`client-card ${b.overdue ? 'late' : ''}`} onClick={() => go(`cliente/${b.key}`)}>
-              <strong>{b.cliente.umore?.split(' ')[0]} {b.nome}</strong>
+              <strong>{b.cliente.umore?.split(' ')[0]} {b.nome} <Mrr id={b.key} /></strong>
               <small>{b.cliente.servizi.join(' · ') || '—'}</small>
               <span className="next">{b.openTasks[0]?.title ?? 'Nessuna task aperta'}</span>
               <span className="card-meta">
@@ -285,7 +290,7 @@ export function Clients() {
           {review.map(b => (
             <div key={b.key} className="row">
               <button className="row-title" onClick={() => go(`cliente/${b.key}`)}>
-                {b.nome}
+                {b.nome} <Mrr id={b.key} />
                 <em>{b.cliente.ultimoFollowUp ? `ultimo follow-up ${relDay(b.cliente.ultimoFollowUp, today)}` : 'mai segnato'}</em>
               </button>
               <div className="row-props">
@@ -314,7 +319,7 @@ export function Clients() {
                 {cards.map(b => (
                   <button key={b.key} className="card" draggable onDragStart={e => e.dataTransfer.setData('client', b.key)}
                     onClick={() => go(`cliente/${b.key}`)}>
-                    <span>{b.cliente.umore?.split(' ')[0]} {b.nome}</span>
+                    <span>{b.cliente.umore?.split(' ')[0]} {b.nome} <Mrr id={b.key} /></span>
                     <span className="card-meta"><em>{b.cliente.servizi.join(' · ')}</em></span>
                   </button>
                 ))}
@@ -329,7 +334,7 @@ export function Clients() {
         <Block title="Storico" count={clients.length}>
           {[...clients].sort((a, b) => a.nome.localeCompare(b.nome)).map(b => (
             <div key={b.key} className="row">
-              <button className="row-title" onClick={() => go(`cliente/${b.key}`)}>{b.nome}</button>
+              <button className="row-title" onClick={() => go(`cliente/${b.key}`)}>{b.nome} <Mrr id={b.key} /></button>
               <div className="row-props">
                 <PillSelect label="Fase" placeholder="Senza fase" tone={PHASE_TONE[b.cliente.fase]} value={b.cliente.fase}
                   options={PHASES} onChange={fase => set(b, { fase })} />
@@ -353,9 +358,10 @@ export function Client({ id }) {
     <>
       <button className="back" onClick={() => go('clienti')}><ChevronLeft size={14} /> Clienti</button>
       <header className="page-head">
-        <div><h1>{c.umore?.split(' ')[0]} {c.nome}</h1><p>{c.servizi.join(' · ')}</p></div>
+        <div><h1>{c.umore?.split(' ')[0]} {c.nome} <Mrr id={c.id} /></h1><p>{c.servizi.join(' · ')}</p></div>
         <a className="btn" href={c.notionUrl} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Notion</a>
       </header>
+      <ClientTime key={c.id} b={b} />
       <div className="props">
         <Prop label="Fase"><PillSelect label="Fase" placeholder="Senza fase" tone={PHASE_TONE[c.fase]} value={c.fase} options={PHASES} onChange={fase => set({ fase })} /></Prop>
         <Prop label="Umore"><PillSelect label="Umore" placeholder="—" value={c.umore} options={MOODS} onChange={umore => set({ umore })} /></Prop>

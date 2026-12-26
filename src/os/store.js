@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchOps, createItem, updateItem, buildOps, todayStr } from '../lib/ops.js';
+import { fetchData } from '../lib/notion.js';
+import { mrrByClient } from '../lib/time.js';
 
-const LISTS = { task: 'tasks', call: 'calls', milestone: 'milestones', client: 'clienti' };
+const LISTS = { task: 'tasks', call: 'calls', milestone: 'milestones', client: 'clienti', time: 'hours' };
 
 export function useStore() {
   const [data, setData]       = useState(null);
@@ -17,7 +19,11 @@ export function useStore() {
     setLoading(true);
     setError(null);
     setToday(todayStr());
-    try { setData(await fetchOps()); }
+    try {
+      // revenue only enriches the view: if it fails, the rest still loads
+      const [ops, revenue] = await Promise.all([fetchOps(), fetchData().catch(() => ({ fatture: [] }))]);
+      setData({ ...ops, hours: ops.hours ?? [], fatture: revenue.fatture });
+    }
     catch (e) { setError(e.message); }
     finally { setLoading(false); }
   }, []);
@@ -81,7 +87,8 @@ export function useStore() {
     for (const b of boards) for (const t of b.tasks) owner.set(t.id, b);
     const byId = new Map(boards.map(b => [b.key, b]));
     const clienti = [...data.clienti].sort((a, b) => a.nome.localeCompare(b.nome));
-    return { boards, byId, owner, clienti };
+    const mrr = mrrByClient(data.fatture, today.slice(0, 7));
+    return { boards, byId, owner, clienti, mrr };
   }, [data, today]);
 
   return { data, model, error, loading, today, toast, load, patch, create };

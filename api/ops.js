@@ -6,6 +6,7 @@ import { checkAccess, pageBelongsTo } from './_auth.js';
 const DB = {
   calls:   process.env.NOTION_CALLS_DB_ID   || '440f4d7241f38152acbef198b1661f4e',
   roadmap: process.env.NOTION_ROADMAP_DB_ID || '3c0f4d7241f3803bacdef44752aa071d',
+  time:    process.env.NOTION_TIME_DB_ID    || '442f4d7241f3818a98b4faf49245ab89',
 };
 // The tasks database holds two data sources (one is an empty leftover), which the
 // 2022-06-28 API rejects, so tasks are read straight from their data source.
@@ -24,6 +25,7 @@ const date   = v => ({ date: v ? { start: v } : null });
 const select = v => ({ select: v ? { name: v } : null });
 const status = v => ({ status: { name: v } });
 const rel    = v => ({ relation: v ? [{ id: v }] : [] });
+const number = v => ({ number: Math.min(24, Math.max(0, Number(v) || 0)) });
 
 // Only these fields can ever be written: request key -> [Notion property, encoder]
 const FIELDS = {
@@ -36,12 +38,16 @@ const FIELDS = {
     nome: ['Milestone', title], status: ['Status', status], inizio: ['Inizio', date],
     scadenza: ['Scadenza', date], progettoId: ['Progetti', rel],
   },
+  time: {
+    titolo: ['Voce', title], data: ['Data', date], ore: ['Ore', number], nota: ['Nota', rich],
+    progettoId: ['Cliente', rel], taskId: ['Task', rel],
+  },
   client: {
     prossimoContatto: ['Prossimo contatto', date], ultimoFollowUp: ['Ultimo Follow Up', date],
     note: ['Note', rich], umore: ['Umore Cliente', select], fase: ['Fase', select],
   },
 };
-const REQUIRED = { task: 'title', call: 'titolo', milestone: 'nome' };
+const REQUIRED = { task: 'title', call: 'titolo', milestone: 'nome', time: 'titolo' };
 
 async function readBody(req) {
   if (req.body && typeof req.body === 'object') return req.body;
@@ -62,7 +68,7 @@ async function write(req, res, { token, headers, progetti }) {
     }
     if (!Object.keys(properties).length) return res.status(400).json({ error: 'Niente da salvare' });
 
-    const parents = { task: TASKS_DATA_SOURCE, call: DB.calls, milestone: DB.roadmap, client: progetti };
+    const parents = { task: TASKS_DATA_SOURCE, call: DB.calls, milestone: DB.roadmap, client: progetti, time: DB.time };
     const h = { ...headers, 'Notion-Version': '2025-09-03' };
     let r;
     if (req.method === 'PATCH') {
@@ -134,6 +140,7 @@ export default async function handler(req, res) {
     tasks:      () => queryAll(`data_sources/${TASKS_DATA_SOURCE}`, '2025-09-03'),
     calls:      () => queryAll(`databases/${DB.calls}`),
     milestones: () => queryAll(`databases/${DB.roadmap}`),
+    hours:      () => queryAll(`databases/${DB.time}`),
   };
 
   const keys = Object.keys(sources);
@@ -212,8 +219,21 @@ export default async function handler(req, res) {
     };
   });
 
+  const hours = raw.hours.map(page => {
+    const p = page.properties;
+    return {
+      id:          page.id,
+      data:        day(p.Data?.date),
+      ore:         p.Ore?.number ?? 0,
+      nota:        text(p.Nota?.rich_text),
+      progettoIds: ids(p.Cliente?.relation),
+      taskIds:     ids(p.Task?.relation),
+      notionUrl:   page.url,
+    };
+  });
+
   return res.status(200).json({
-    clienti, tasks, calls, milestones, errors,
+    hours, clienti, tasks, calls, milestones, errors,
     generatedAt: new Date().toISOString(),
   });
 }
