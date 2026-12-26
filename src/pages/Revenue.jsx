@@ -9,7 +9,7 @@ import { fetchData } from '../lib/notion.js';
 import {
   buildMonthlyRevenue, buildUnatantum, buildLabels, getYearSplit,
   yearTotal, yearUnatantum, peakMonth, trendline,
-  currentMRR, countActiveClients, buildClientSummary, fmt,
+  currentMRR, countActiveClients, activeClientsMRR, buildClientSummary, fmt,
 } from '../lib/forecast.js';
 
 const STATO_ATTIVO = new Set([
@@ -113,6 +113,7 @@ export default function Revenue() {
 
   const mrr        = useMemo(() => currentMRR(allMrrFatture),        [allMrrFatture]);
   const nAttivi    = useMemo(() => countActiveClients(allMrrFatture), [allMrrFatture]);
+  const mrrAttivi  = useMemo(() => activeClientsMRR(allMrrFatture),  [allMrrFatture]);
   const allRevMap  = useMemo(() => buildMonthlyRevenue(allMrrFatture), [allMrrFatture]);
   const allUtMap   = useMemo(() => buildUnatantum(allMrrFatture),      [allMrrFatture]);
 
@@ -225,6 +226,7 @@ export default function Revenue() {
       {/* ── Metrics ── */}
       <div className="metrics-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px', marginBottom: '1.25rem' }}>
         <MetricCard label="Clienti attivi" value={nAttivi} sub="MRR ricorrente oggi o futuro" />
+        <MetricCard label="MRR clienti attivi" value={fmt(mrrAttivi)} sub="valore mensile dei clienti attivi" />
         <MetricCard label="MRR corrente" value={fmt(mrr)} sub="mese in corso" />
         <MetricCard
           label={`Totale MRR ${currentYear}`}

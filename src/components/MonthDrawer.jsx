@@ -3,6 +3,9 @@ import { X, ExternalLink, Check, Loader } from 'lucide-react';
 import { fmtLabel, fmt } from '../lib/forecast.js';
 import { updateFattura } from '../lib/notion.js';
 
+const TRATTENUTE = 0.34;
+const netto = lordo => lordo * (1 - TRATTENUTE);
+
 const STATI = ['Previsionale', 'Da emettere', 'Emessa', 'Incassata'];
 
 const TIPO_COLOR = {
@@ -76,9 +79,9 @@ export default function MonthDrawer({ ym, fatture, onClose, onReload }) {
 
         {/* Summary */}
         <div style={{ display: 'flex', gap: '1px', borderBottom: '0.5px solid var(--border)', background: 'var(--border)' }}>
-          <SummaryCell label="MRR ricorrente" value={fmt(totalMrr)} color="#c8f04a" />
+          <SummaryCell label="MRR ricorrente" value={fmt(totalMrr)} net={fmt(netto(totalMrr))} color="#c8f04a" />
           <SummaryCell label="Una tantum" value={fmt(totalUt)} color="#f0924a" />
-          <SummaryCell label="Totale" value={fmt(totalMrr + totalUt)} color="#e8e6e0" />
+          <SummaryCell label="Totale" value={fmt(totalMrr + totalUt)} net={fmt(netto(totalMrr + totalUt))} color="#e8e6e0" />
         </div>
 
         {/* Rows */}
@@ -99,11 +102,14 @@ export default function MonthDrawer({ ym, fatture, onClose, onReload }) {
   );
 }
 
-function SummaryCell({ label, value, color }) {
+function SummaryCell({ label, value, net, color }) {
   return (
     <div style={{ flex: 1, background: '#111', padding: '10px 16px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
       <span style={{ fontSize: '9px', fontFamily: 'var(--mono)', color: '#444', letterSpacing: '.08em', textTransform: 'uppercase' }}>{label}</span>
-      <span style={{ fontFamily: 'var(--mono)', fontSize: '15px', color }}>{value}</span>
+      <span style={{ fontFamily: 'var(--mono)', fontSize: '15px', color }}>
+        {value}
+        {net && <span style={{ fontSize: '11px', color: 'var(--muted)', whiteSpace: 'nowrap' }}> (netto {net})</span>}
+      </span>
     </div>
   );
 }

@@ -443,36 +443,150 @@ function Calendar() {
   );
 }
 
+// view preferences stay on this device
+function useSaved(key, initial) {
+  const [value, setValue] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(key)) ?? initial; } catch { return initial; }
+  });
+  const save = next => {
+    setValue(next);
+    try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* private mode */ }
+  };
+  return [value, save];
+}
+
+const toggle = (list, key) => (list.includes(key) ? list.filter(k => k !== key) : [...list, key]);
+
 function Timeline() {
   const { model, today, go } = useOS();
+  const [view, setView] = useSaved('timeline-view', { hidden: [], closed: [], tasks: true, milestones: true });
+  const set = fields => setView({ ...view, ...fields });
   const from = addDays(today, -14), span = 104;
   const pos = d => Math.min(100, Math.max(0, (daysBetween(from, d) / span) * 100));
   const items = b => [
-    ...b.openMilestones.filter(m => m.inizio || m.scadenza).map(m => ({ id: m.id, name: m.nome, a: m.inizio ?? m.scadenza, z: m.scadenza ?? m.inizio, kind: 'milestone' })),
-    ...b.openTasks.filter(t => t.scadenza).map(t => ({ id: t.id, name: t.title, a: t.scadenza, z: t.scadenza, kind: 'task' })),
-  ];
+    ...(view.milestones ? b.openMilestones : []).filter(m => m.inizio || m.scadenza)
+      .map(m => ({ id: m.id, name: m.nome, a: m.inizio ?? m.scadenza, z: m.scadenza ?? m.inizio, kind: 'milestone' })),
+    ...(view.tasks ? b.openTasks : []).filter(t => t.scadenza)
+      .map(t => ({ id: t.id, name: t.title, a: t.scadenza, z: t.scadenza, kind: 'task' })),
+  ].sort((x, y) => x.a.localeCompare(y.a));
   const lanes = model.boards.map(b => ({ b, list: items(b) })).filter(l => l.list.length);
+  const shown = lanes.filter(l => !view.hidden.includes(l.b.key));
+  const keys = lanes.map(l => l.b.key);
+  const allClosed = shown.length > 0 && shown.every(l => view.closed.includes(l.b.key));
   const ticks = [0, 30, 60, 90].map(n => addDays(today, n));
+  const count = (list, kind) => list.filter(i => i.kind === kind).length;
+  const bar = i => (
+    <i key={i.id} className={`${i.kind} ${i.z < today ? 'late' : ''}`} title={`${i.name}: ${fmtDay(i.a, today)} → ${fmtDay(i.z, today)}`}
+      style={{ left: `${Math.min(pos(i.a), 98.5)}%`, width: `${Math.max(1.5, pos(i.z) - pos(i.a))}%` }} />
+  );
+
   return (
-    <div className="timeline">
-      <div className="t-row t-head"><span /><div>{ticks.map(d => <small key={d} style={{ left: `${pos(d)}%` }}>{fmtDay(d, today)}</small>)}</div></div>
-      {lanes.map(({ b, list }) => (
-        <div key={b.key} className="t-group">
-          <button className="t-client" onClick={() => !b.pseudo && go(`cliente/${b.key}`)}>{b.nome}</button>
-          {list.map(i => (
-            <div key={i.id} className="t-row">
-              <span title={i.name}>{i.name}</span>
-              <div>
-                <u style={{ left: `${pos(today)}%` }} />
-                <i className={`${i.kind} ${i.z < today ? 'late' : ''}`} title={`${fmtDay(i.a, today)} → ${fmtDay(i.z, today)}`}
-                  style={{ left: `${Math.min(pos(i.a), 98.5)}%`, width: `${Math.max(1.5, pos(i.z) - pos(i.a))}%` }} />
-              </div>
-            </div>
-          ))}
+    <>
+      <div className="filters">
+        <div className="chips">
+          <span>Progetti</span>
+          {lanes.map(({ b }) => {
+            const on = !view.hidden.includes(b.key);
+            return <button key={b.key} className={on ? 'on' : ''} aria-pressed={on} onClick={() => set({ hidden: toggle(view.hidden, b.key) })}>{b.nome}</button>;
+          })}
         </div>
-      ))}
-      {!lanes.length && <Empty>Nessuna attività con una data.</Empty>}
-    </div>
+        <button className="btn" onClick={() => set({ hidden: [] })}>Tutti</button>
+        <button className="btn" onClick={() => set({ hidden: keys })}>Nessuno</button>
+        <button className="btn" onClick={() => set({ closed: allClosed ? [] : keys })}>{allClosed ? 'Mostra le voci' : 'Nascondi le voci'}</button>
+        <label className="toggle"><input type="checkbox" checked={view.tasks} onChange={e => set({ tasks: e.target.checked })} /> Task</label>
+        <label className="toggle"><input type="checkbox" checked={view.milestones} onChange={e => set({ milestones: e.target.checked })} /> Milestone</label>
+      </div>
+
+      <div className="timeline">
+        <div className="t-row t-head"><span /><div>{ticks.map(d => <small key={d} style={{ left: `${pos(d)}%` }}>{fmtDay(d, today)}</small>)}</div></div>
+        {shown.map(({ b, list }) => {
+          const closed = view.closed.includes(b.key);
+          const summary = [[count(list, 'task'), 'task'], [count(list, 'milestone'), 'milestone']]
+            .filter(([n]) => n).map(([n, l]) => `${n} ${l}`).join(' · ');
+          return (
+            <div key={b.key} className="t-group">
+              <div className="t-row">
+                <span className="t-client">
+                  <button aria-expanded={!closed} aria-label={`${closed ? 'Mostra' : 'Nascondi'} le voci di ${b.nome}`}
+                    onClick={() => set({ closed: toggle(view.closed, b.key) })}>{closed ? '▸' : '▾'}</button>
+                  <button onClick={() => !b.pseudo && go(`cliente/${b.key}`)}>{b.nome}</button>
+                  <small>{summary}</small>
+                </span>
+                <div>{closed && <><u style={{ left: `${pos(today)}%` }} />{list.map(bar)}</>}</div>
+              </div>
+              {!closed && list.map(i => (
+                <div key={i.id} className="t-row">
+                  <span title={i.name}>{i.name}</span>
+                  <div><u style={{ left: `${pos(today)}%` }} />{bar(i)}</div>
+                </div>
+              ))}
+            </div>
+          );
+        })}
+        {!shown.length && <Empty>{lanes.length ? 'Nessun progetto selezionato.' : 'Nessuna attività con una data.'}</Empty>}
+      </div>
+    </>
+  );
+}
+
+function Rollup() {
+  const { data, model, today, patch, go, add } = useOS();
+  const [client, setClient] = useState(null);
+  const [showDone, setShowDone] = useState(true);
+
+  const groups = model.boards.filter(b => b.milestones.length).sort((a, b) => a.nome.localeCompare(b.nome));
+  const orphans = data.milestones.filter(m => !m.progettoIds.some(id => model.byId.has(id)));
+  if (orphans.length) groups.push({ key: 'none', nome: 'Senza progetto', pseudo: true, milestones: orphans });
+  const shown = groups.filter(g => !client || g.key === client);
+  const byDate = (a, b) => (a.inizio ?? a.scadenza ?? '9999').localeCompare(b.inizio ?? b.scadenza ?? '9999');
+
+  return (
+    <>
+      <div className="filters">
+        <PillSelect value={client} placeholder="Tutti i clienti" label="Cliente"
+          options={groups.map(g => [g.key, g.nome])} onChange={setClient} />
+        <label className="toggle"><input type="checkbox" checked={showDone} onChange={e => setShowDone(e.target.checked)} /> Mostra completate</label>
+        <button className="btn" onClick={() => add({ kind: 'milestone', progettoId: client && client !== 'none' ? client : undefined })}>
+          <Plus size={14} /> Milestone
+        </button>
+      </div>
+      {shown.map(g => {
+        const done = g.milestones.filter(m => m.status === 'Done').length;
+        const starts = g.milestones.map(m => m.inizio ?? m.scadenza).filter(Boolean).sort();
+        const ends = g.milestones.map(m => m.scadenza ?? m.inizio).filter(Boolean).sort();
+        const list = g.milestones.filter(m => showDone || m.status !== 'Done').sort(byDate);
+        return (
+          <section key={g.key} className="block">
+            <header>
+              <h2><button onClick={() => !g.pseudo && go(`cliente/${g.key}`)}>{g.nome}</button></h2>
+              <span className="count">{done} di {g.milestones.length} completate</span>
+              <small>{starts.length ? `${fmtDay(starts[0], today)} → ${fmtDay(ends[ends.length - 1], today)}` : 'senza date'}</small>
+            </header>
+            <div className="progress"><i style={{ width: `${(done / g.milestones.length) * 100}%` }} /></div>
+            {list.map(m => {
+              const set = fields => patch('milestone', m.id, fields);
+              const closed = m.status === 'Done';
+              return (
+                <div key={m.id} className={`row ${closed ? 'done' : ''}`}>
+                  <a className="row-title" href={m.notionUrl} target="_blank" rel="noreferrer">
+                    {m.nome}{m.categorie.length > 0 && <em>{m.categorie.join(' · ')}</em>}
+                  </a>
+                  <div className="row-props">
+                    <PillSelect label="Stato milestone" tone={STATUS[m.status]?.tone} value={m.status}
+                      options={['Not started', 'In progress', 'Done'].map(k => [k, STATUS[k].label])} onChange={status => set({ status })} />
+                    <DateCell label="Inizio" value={m.inizio} onChange={inizio => set({ inizio })} />
+                    <span aria-hidden="true">→</span>
+                    <DateCell label="Scadenza" value={m.scadenza} tone={dueTone(m.scadenza, today, closed)} onChange={scadenza => set({ scadenza })} />
+                  </div>
+                </div>
+              );
+            })}
+            {!list.length && <Empty>Tutte le milestone sono completate.</Empty>}
+          </section>
+        );
+      })}
+      {!shown.length && <Empty>Nessun roll up per questo filtro.</Empty>}
+    </>
   );
 }
 
@@ -481,8 +595,8 @@ export function Plan() {
   return (
     <>
       <header className="page-head"><h1>Pianificazione</h1></header>
-      <Tabs value={view} onChange={setView} tabs={[['calendario', 'Calendario'], ['timeline', 'Timeline 90 giorni']]} />
-      {view === 'calendario' ? <Calendar /> : <Timeline />}
+      <Tabs value={view} onChange={setView} tabs={[['calendario', 'Calendario'], ['timeline', 'Timeline 90 giorni'], ['rollup', 'Roll up progetti']]} />
+      {view === 'calendario' ? <Calendar /> : view === 'timeline' ? <Timeline /> : <Rollup />}
     </>
   );
 }

@@ -126,6 +126,19 @@ export function countActiveClients(fatture) {
   return names.size;
 }
 
+/** Monthly value of the active clients: each one's MRR in its first month from today on */
+export function activeClientsMRR(fatture) {
+  const now = currentYM();
+  const byClient = new Map();
+  for (const f of fatture) {
+    if (f.tipoVoce !== 'MRR ricorrente' || !(f.meseCompetenza >= now)) continue;
+    const c = byClient.get(f.cliente);
+    if (!c || f.meseCompetenza < c.ym) byClient.set(f.cliente, { ym: f.meseCompetenza, tot: f.importo });
+    else if (f.meseCompetenza === c.ym) c.tot += f.importo;
+  }
+  return [...byClient.values()].reduce((s, c) => s + c.tot, 0);
+}
+
 /** Sum of all revenue (real + proj100 + proj40) for a given year string */
 export function yearTotal(map, labels, year) {
   let real = 0, proj = 0;
