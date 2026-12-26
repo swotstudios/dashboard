@@ -88,15 +88,38 @@ export function Today() {
   );
 }
 
+const NO_FILTERS = { q: '', when: '', status: '', priority: '' };
+const WHEN = {
+  late:  (d, today) => !!d && d < today,
+  today: (d, today) => d === today,
+  week:  (d, today) => !!d && d >= today && d <= addDays(today, 7),
+  none:  d => !d,
+};
+function matches(t, f, today, cliente = '') {
+  const q = f.q.trim().toLowerCase();
+  return (!q || `${t.title} ${cliente} ${t.note}`.toLowerCase().includes(q))
+    && (!f.when || (WHEN[f.when](t.scadenza, today) && (f.when !== 'late' || open(t))))
+    && (!f.status || t.status === f.status)
+    && (!f.priority || t.priorita === f.priority);
+}
+
 // ── Task ──────────────────────────────────────────────────────────────────────
 
 export function Tasks() {
-  const { data, model, patch } = useOS();
+  const { data, model, today, patch } = useOS();
   const [view, setView] = useState('board');
   const [client, setClient] = useState(null);
   const [showDone, setShowDone] = useState(false);
   const mine = data.tasks.filter(t => !client || model.owner.get(t.id)?.key === client);
   const list = mine.filter(t => showDone || open(t)).sort(byUrgency);
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const found = list.filter(t => matches(t, filters, today, model.owner.get(t.id)?.nome));
+  const filtering = client || Object.values(filters).some(Boolean);
+  const reset = () => { setFilters(NO_FILTERS); setClient(null); };
+  const chips = (key, options) => options.map(([value, label]) => (
+    <button key={value} className={filters[key] === value ? 'on' : ''} aria-pressed={filters[key] === value}
+      onClick={() => setFilters(f => ({ ...f, [key]: f[key] === value ? '' : value }))}>{label}</button>
+  ));
   const groups = [...new Set(list.map(t => model.owner.get(t.id)?.nome ?? 'Senza cliente'))].sort();
   const withTasks = model.boards.filter(b => b.tasks.length).sort((a, b) => a.nome.localeCompare(b.nome));
 
@@ -104,8 +127,10 @@ export function Tasks() {
     <>
       <header className="page-head">
         <h1>Task</h1>
-        <PillSelect value={client} placeholder="Tutti i clienti" label="Filtra per cliente"
-          options={withTasks.map(b => [b.key, b.nome])} onChange={setClient} />
+        {view !== 'lista' && (
+          <PillSelect value={client} placeholder="Tutti i clienti" label="Filtra per cliente"
+            options={withTasks.map(b => [b.key, b.nome])} onChange={setClient} />
+        )}
       </header>
       <Tabs value={view} onChange={setView} tabs={[['board', 'Lavagna'], ['cliente', 'Per cliente'], ['lista', 'Tutte per data']]} />
       <Capture fields={client && !client.startsWith('label:') ? { progettoId: client } : {}} />
@@ -130,13 +155,28 @@ export function Tasks() {
       )}
 
       {view !== 'board' && (
-        <label className="toggle"><input type="checkbox" checked={showDone} onChange={e => setShowDone(e.target.checked)} /> Mostra completate</label>
+        <label className="toggle"><input type="checkbox" checked={showDone} onChange={e => { setShowDone(e.target.checked); if (!e.target.checked) setFilters(f => (f.status === 'Done' ? { ...f, status: '' } : f)); }} /> Mostra completate</label>
       )}
       {view === 'cliente' && groups.map(g => {
         const items = list.filter(t => (model.owner.get(t.id)?.nome ?? 'Senza cliente') === g);
         return <Block key={g} title={g} count={items.length}>{rows(items, { showClient: false })}</Block>;
       })}
-      {view === 'lista' && <Block title="Ordinate per scadenza" count={list.length}>{rows(list)}</Block>}
+      {view === 'lista' && <>
+        <div className="filters">
+          <input className="search" type="search" value={filters.q} aria-label="Cerca tra le task"
+            placeholder="Cerca per titolo, cliente o note" onChange={e => setFilters(f => ({ ...f, q: e.target.value }))} />
+          <PillSelect value={client} placeholder="Tutti i clienti" label="Cliente"
+            options={withTasks.map(b => [b.key, b.nome])} onChange={setClient} />
+          <div className="chips"><span>Scadenza</span>{chips('when', [['late', 'In ritardo'], ['today', 'Oggi'], ['week', '7 giorni'], ['none', 'Senza data']])}</div>
+          <div className="chips"><span>Stato</span>{chips('status', Object.entries(STATUS).filter(([k]) => showDone || k !== 'Done').map(([k, v]) => [k, v.label]))}</div>
+          <div className="chips"><span>Priorità</span>{chips('priority', [['Urgente', 'Urgente'], ['Prioritario', 'Prioritaria'], ['Secondario', 'Secondaria']])}</div>
+          {filtering && <button className="btn" onClick={reset}>Azzera filtri</button>}
+        </div>
+        <Block title="Ordinate per scadenza" count={filtering ? `${found.length} di ${data.tasks.filter(t => showDone || open(t)).length}` : list.length}>
+          {rows(found)}
+          {!found.length && <Empty>Nessuna task con questi filtri.</Empty>}
+        </Block>
+      </>}
     </>
   );
 
