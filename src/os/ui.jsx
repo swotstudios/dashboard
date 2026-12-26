@@ -1,6 +1,6 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Check, X, Plus } from 'lucide-react';
-import { addDays, daysBetween, fmtDay } from '../lib/ops.js';
+import { addDays, daysBetween, fmtDay, relDay } from '../lib/ops.js';
 
 export const Ctx = createContext(null);
 export const useOS = () => useContext(Ctx);
@@ -70,7 +70,67 @@ export function CheckCircle({ done, priority, onClick }) {
   );
 }
 
-export function TaskRow({ t, showClient = true }) {
+const PHONE = '(max-width: 640px)';
+export function useIsPhone() {
+  const [phone, setPhone] = useState(() => window.matchMedia(PHONE).matches);
+  useEffect(() => {
+    const m = window.matchMedia(PHONE);
+    const on = () => setPhone(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return phone;
+}
+
+// swipe right completes, swipe left moves to tomorrow; vertical scrolling stays native
+function PhoneRow({ t, showClient }) {
+  const { model, today, patch, openTask } = useOS();
+  const [dx, setDx] = useState(0);
+  const start = useRef(null);
+  const moved = useRef(false);
+  const done = t.status === 'Done';
+  const board = model.owner.get(t.id);
+  const set = fields => patch('task', t.id, fields);
+  const complete = () => set({ status: done ? 'Not started' : 'Done' });
+  const end = commit => {
+    if (commit && dx > 90) complete();
+    if (commit && dx < -90 && !done) set({ scadenza: addDays(today, 1) });
+    start.current = null;
+    setDx(0);
+  };
+  return (
+    <div className={`swipe ${dx > 0 ? 'right' : dx < 0 ? 'left' : ''}`}>
+      <span className="swipe-hint">{dx > 0 ? (done ? 'Riapri' : '✓ Fatta') : 'Domani →'}</span>
+      <div className={`m-row ${done ? 'done' : ''}`} style={{ transform: `translateX(${dx}px)`, transition: dx ? 'none' : 'transform .2s' }}
+        onTouchStart={e => { start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, on: null }; moved.current = false; }}
+        onTouchMove={e => {
+          const s = start.current;
+          if (!s) return;
+          const x = e.touches[0].clientX - s.x, y = e.touches[0].clientY - s.y;
+          if (s.on === null && Math.max(Math.abs(x), Math.abs(y)) > 10) s.on = Math.abs(x) > Math.abs(y) * 1.5;
+          if (s.on) { moved.current = true; setDx(Math.max(done ? 0 : -130, Math.min(130, x))); }
+        }}
+        onTouchEnd={() => end(true)} onTouchCancel={() => end(false)}>
+        <CheckCircle done={done} priority={t.priorita} onClick={complete} />
+        <button className="m-main" onClick={() => !moved.current && openTask(t.id)}>
+          <span className="m-title">{t.title}</span>
+          <span className="card-meta">
+            {showClient && board && <em>{board.nome}</em>}
+            {t.scadenza && !done && <em className={dueTone(t.scadenza, today, done)}>{relDay(t.scadenza, today)}</em>}
+            {t.status !== 'Not started' && !done && <em className={`tag ${STATUS[t.status]?.tone}`}>{STATUS[t.status]?.label}</em>}
+            {t.priorita === 'Urgente' && !done && <em className="red">urgente</em>}
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function TaskRow(props) {
+  return useIsPhone() ? <PhoneRow showClient {...props} /> : <DeskRow {...props} />;
+}
+
+function DeskRow({ t, showClient = true }) {
   const { model, today, patch, openTask, go } = useOS();
   const done = t.status === 'Done';
   const board = model.owner.get(t.id);

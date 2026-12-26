@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { ExternalLink, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ExternalLink, ChevronLeft, ChevronRight, Plus, SlidersHorizontal } from 'lucide-react';
 import { addDays, daysBetween, todayStr, fmtDay, relDay } from '../lib/ops.js';
 import {
   useOS, TaskRow, Capture, Block, Tabs, Empty, PillSelect, DateCell, Prop, byUrgency, dueTone, shortDate,
-  STATUS, PHASES, PHASE_TONE, MOODS,
+  STATUS, PHASES, PHASE_TONE, MOODS, useIsPhone,
 } from './ui.jsx';
 
 const open = t => t.status !== 'Done';
@@ -46,6 +46,8 @@ export function Today() {
       </header>
       {total > 0 && <div className="progress" title={`${done.length} di ${total}`}><i style={{ width: `${(done.length / total) * 100}%` }} /></div>}
       <div className="routine"><span>{routine.text}</span><button className="btn" onClick={routine.run}>{routine.action}</button></div>
+
+      <Week />
 
       <div className="split">
         <div>
@@ -103,6 +105,36 @@ function matches(t, f, today, cliente = '') {
     && (!f.priority || t.priorita === f.priority);
 }
 
+// the next seven days: see the load at a glance and plan on any of them
+function Week() {
+  const { data, today, add, patch } = useOS();
+  const [day, setDay] = useState(null);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(today, i));
+  const on = d => data.tasks.filter(t => open(t) && t.scadenza === d);
+  const callsOn = d => data.calls.filter(c => c.data === d);
+  const weekday = d => new Date(`${d}T12:00:00`).toLocaleDateString('it-IT', { weekday: 'short' });
+  return (
+    <div className="week">
+      <div className="week-days">
+        {days.map(d => (
+          <button key={d} className={d === day ? 'on' : d === today ? 'now' : ''} aria-pressed={d === day}
+            onClick={() => setDay(d === day ? null : d)} {...dropTask(id => patch('task', id, { scadenza: d }))}>
+            <small>{weekday(d)}</small><b>{Number(d.slice(8))}</b>
+            <i>{on(d).length || ''}{callsOn(d).length > 0 && ' 📞'}</i>
+          </button>
+        ))}
+      </div>
+      {day && (
+        <Block title={new Date(`${day}T12:00:00`).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })} count={on(day).length}>
+          {rows(on(day))}
+          {callsOn(day).map(c => <CallLine key={c.id} c={c} />)}
+          <button className="btn" onClick={() => add({ date: day })}><Plus size={14} /> Aggiungi in questo giorno</button>
+        </Block>
+      )}
+    </div>
+  );
+}
+
 // ── Task ──────────────────────────────────────────────────────────────────────
 
 export function Tasks() {
@@ -113,6 +145,9 @@ export function Tasks() {
   const mine = data.tasks.filter(t => !client || model.owner.get(t.id)?.key === client);
   const list = mine.filter(t => showDone || open(t)).sort(byUrgency);
   const [filters, setFilters] = useState(NO_FILTERS);
+  const phone = useIsPhone();
+  const [openFilters, setOpenFilters] = useState(false);
+  const active = [client, filters.when, filters.status, filters.priority].filter(Boolean).length;
   const found = list.filter(t => matches(t, filters, today, model.owner.get(t.id)?.nome));
   const filtering = client || Object.values(filters).some(Boolean);
   const reset = () => { setFilters(NO_FILTERS); setClient(null); };
@@ -165,11 +200,18 @@ export function Tasks() {
         <div className="filters">
           <input className="search" type="search" value={filters.q} aria-label="Cerca tra le task"
             placeholder="Cerca per titolo, cliente o note" onChange={e => setFilters(f => ({ ...f, q: e.target.value }))} />
+          {phone && (
+            <button className="btn" aria-expanded={openFilters} onClick={() => setOpenFilters(v => !v)}>
+              <SlidersHorizontal size={14} /> Filtri{active > 0 && ` (${active})`}
+            </button>
+          )}
+          {(!phone || openFilters) && <>
           <PillSelect value={client} placeholder="Tutti i clienti" label="Cliente"
             options={withTasks.map(b => [b.key, b.nome])} onChange={setClient} />
           <div className="chips"><span>Scadenza</span>{chips('when', [['late', 'In ritardo'], ['today', 'Oggi'], ['week', '7 giorni'], ['none', 'Senza data']])}</div>
           <div className="chips"><span>Stato</span>{chips('status', Object.entries(STATUS).filter(([k]) => showDone || k !== 'Done').map(([k, v]) => [k, v.label]))}</div>
           <div className="chips"><span>Priorità</span>{chips('priority', [['Urgente', 'Urgente'], ['Prioritario', 'Prioritaria'], ['Secondario', 'Secondaria']])}</div>
+          </>}
           {filtering && <button className="btn" onClick={reset}>Azzera filtri</button>}
         </div>
         <Block title="Ordinate per scadenza" count={filtering ? `${found.length} di ${data.tasks.filter(t => showDone || open(t)).length}` : list.length}>
@@ -406,6 +448,8 @@ function MilestoneLine({ m }) {
 
 function Calendar() {
   const { data, model, today, patch, openTask, add } = useOS();
+  const phone = useIsPhone();
+  const [picked, setPicked] = useState(today);
   const [month, setMonth] = useState(today.slice(0, 7));
   const first = `${month}-01`;
   const offset = (new Date(`${first}T12:00:00`).getDay() + 6) % 7;
@@ -419,9 +463,34 @@ function Calendar() {
         <strong>{new Date(`${first}T12:00:00`).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })}</strong>
         <button className="btn" onClick={() => shift(1)} aria-label="Mese successivo"><ChevronRight size={14} /></button>
         <button className="btn" onClick={() => setMonth(today.slice(0, 7))}>Oggi</button>
-        <small>Trascina una task per spostarla, clicca un giorno vuoto per crearne una.</small>
+        {!phone && <small>Trascina una task per spostarla, clicca un giorno vuoto per crearne una.</small>}
       </div>
-      <div className="calendar">
+      {phone ? <>
+        <div className="calendar mini">
+          {['L', 'M', 'M', 'G', 'V', 'S', 'D'].map((d, i) => <b key={i}>{d}</b>)}
+          {days.map(d => {
+            const tasks = data.tasks.filter(t => t.scadenza === d && open(t));
+            const calls = data.calls.some(c => c.data === d);
+            return (
+              <button key={d} aria-label={fmtDay(d, today)} aria-pressed={d === picked}
+                className={`day ${d.slice(0, 7) !== month ? 'out' : ''} ${d === today ? 'now' : ''} ${d === picked ? 'picked' : ''}`}
+                onClick={() => setPicked(d)}>
+                <span>{Number(d.slice(8))}</span>
+                <span className="dots">
+                  {tasks.length > 0 && <i className={d < today ? 'red' : 'blue'} />}
+                  {calls && <i className="green" />}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <Block title={new Date(`${picked}T12:00:00`).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}>
+          {rows(data.tasks.filter(t => t.scadenza === picked))}
+          {data.calls.filter(c => c.data === picked).map(c => <CallLine key={c.id} c={c} />)}
+          {!data.tasks.some(t => t.scadenza === picked) && !data.calls.some(c => c.data === picked) && <Empty>Giornata libera.</Empty>}
+          <button className="btn" onClick={() => add({ date: picked })}><Plus size={14} /> Aggiungi in questo giorno</button>
+        </Block>
+      </> : <div className="calendar">
         {['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'].map(d => <b key={d}>{d}</b>)}
         {days.map(d => (
           <div key={d} className={`day ${d.slice(0, 7) !== month ? 'out' : ''} ${d === today ? 'now' : ''}`}
@@ -438,7 +507,7 @@ function Calendar() {
             ))}
           </div>
         ))}
-      </div>
+      </div>}
     </>
   );
 }

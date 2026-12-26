@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Sun, CheckSquare, Users, Phone, CalendarDays, Euro, Search, Plus, RefreshCw } from 'lucide-react';
+import { Sun, CheckSquare, Users, Phone, CalendarDays, Euro, Search, Plus, RefreshCw, MoreHorizontal } from 'lucide-react';
 import LockScreen from './components/LockScreen.jsx';
 import Revenue from './pages/Revenue.jsx';
 import { useStore } from './os/store.js';
-import { Ctx } from './os/ui.jsx';
+import { Ctx, Overlay, useIsPhone } from './os/ui.jsx';
 import { TaskSheet, NewSheet, Palette } from './os/dialogs.jsx';
 import { Today, Tasks, Clients, Client, Calls, Plan } from './os/pages.jsx';
 import './os/os.css';
@@ -26,6 +26,8 @@ export default function App() {
   const [taskId, setTaskId]   = useState(null);
   const [adding, setAdding]   = useState(null);
   const [search, setSearch]   = useState(false);
+  const [more, setMore]       = useState(false);
+  const phone = useIsPhone();
 
   useEffect(() => {
     const onHash = () => { setRoute(readRoute()); window.scrollTo(0, 0); };
@@ -56,10 +58,18 @@ export default function App() {
   const ctx = { ...store, go, openTask: setTaskId, add: setAdding };
   const late = data?.tasks.filter(t => t.status !== 'Done' && t.status !== 'In attesa cliente' && t.scadenza && t.scadenza <= store.today).length;
 
+  const tab = ({ id, label, Icon }) => (
+    <button key={id} className={current.id === id ? 'on' : ''} aria-current={current.id === id ? 'page' : undefined} onClick={() => go(id)}>
+      <Icon size={20} /><span>{label}</span>
+      {id === 'oggi' && late > 0 && <em>{late}</em>}
+    </button>
+  );
+
   return (
     <Ctx.Provider value={ctx}>
       <LockScreen />
       <div className="shell">
+        {!phone && (
         <aside className="nav">
           <div className="brand">swot<span>studios</span></div>
           <button className="btn primary" onClick={() => setAdding({})} disabled={!model} title="Nuovo (N)"><Plus size={16} /><span>Nuovo</span></button>
@@ -77,6 +87,7 @@ export default function App() {
             <span>{loading ? 'Sincronizzo…' : data ? `Notion · ${new Date(data.generatedAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : 'Aggiorna'}</span>
           </button>
         </aside>
+        )}
 
         <main>
           {error && <div className="banner">{error} <button className="btn" onClick={store.load}>Riprova</button></div>}
@@ -88,6 +99,26 @@ export default function App() {
               : clientPage ? <Client key={param} id={param} /> : <current.Page />}
         </main>
       </div>
+
+      {phone && (
+        <nav className="tabbar" aria-label="Sezioni">
+          {PAGES.slice(0, 2).map(tab)}
+          <button className="fab" onClick={() => setAdding({})} disabled={!model} aria-label="Nuovo"><Plus size={24} /></button>
+          {tab(PAGES[2])}
+          <button className={PAGES.slice(3).includes(current) ? 'on' : ''} onClick={() => setMore(true)}><MoreHorizontal size={20} /><span>Altro</span></button>
+        </nav>
+      )}
+      {more && (
+        <Overlay title="Altro" onClose={() => setMore(false)}>
+          <div className="more">
+            {PAGES.slice(3).map(({ id, label, Icon }) => (
+              <button key={id} onClick={() => { setMore(false); go(id); }}><Icon size={22} />{label}</button>
+            ))}
+            <button disabled={!model} onClick={() => { setMore(false); setSearch(true); }}><Search size={22} />Cerca</button>
+            <button disabled={loading} onClick={() => { setMore(false); store.load(); }}><RefreshCw size={22} />Aggiorna</button>
+          </div>
+        </Overlay>
+      )}
 
       {model && taskId && <TaskSheet key={taskId} id={taskId} onClose={() => setTaskId(null)} />}
       {model && adding && <NewSheet preset={adding} onClose={() => setAdding(null)} />}

@@ -4,7 +4,7 @@ import { addDays } from '../lib/ops.js';
 import { useOS, Overlay, Prop, PillSelect, DateCell, CheckCircle, STATUS, PRIO, CALL_TYPES } from './ui.jsx';
 
 export function TaskSheet({ id, onClose }) {
-  const { data, model, patch } = useOS();
+  const { data, model, today, patch } = useOS();
   const t = data.tasks.find(x => x.id === id);
   if (!t) return null;
   const set = fields => patch('task', t.id, fields);
@@ -16,6 +16,14 @@ export function TaskSheet({ id, onClose }) {
         <textarea className="title-input" rows={2} defaultValue={t.title} aria-label="Titolo"
           onBlur={e => e.target.value.trim() && e.target.value !== t.title && set({ title: e.target.value.trim() })} />
       </div>
+      {t.status !== 'Done' && (
+        <div className="quick">
+          <button className="btn primary" onClick={() => { set({ status: 'Done' }); onClose(); }}>✓ Fatta</button>
+          <button className="btn" onClick={() => set({ scadenza: today })}>Oggi</button>
+          <button className="btn" onClick={() => set({ scadenza: addDays(today, 1) })}>Domani</button>
+          <button className="btn" onClick={() => set({ scadenza: addDays(today, 7) })}>+7 giorni</button>
+        </div>
+      )}
       <Prop label="Stato">
         <PillSelect tone={STATUS[t.status]?.tone} value={t.status} label="Stato"
           options={Object.entries(STATUS).map(([k, v]) => [k, v.label])} onChange={status => set({ status })} />
@@ -86,7 +94,7 @@ export function NewSheet({ preset, onClose }) {
               onClick={() => { setKind(k); if (k === 'call' && !f.date) set('date', today); }}>{l}</button>
           ))}
         </div>
-        <input className="big" autoFocus value={f.name} onChange={e => set('name', e.target.value)}
+        <input className="big" autoFocus enterKeyHint="done" value={f.name} onChange={e => set('name', e.target.value)}
           placeholder={kind === 'call' ? 'Di cosa avete parlato?' : 'Cosa c’è da fare?'} aria-label="Titolo" />
         <label>Cliente
           <select value={f.progettoId} onChange={e => set('progettoId', e.target.value)}>
