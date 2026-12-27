@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Sun, CheckSquare, Users, Phone, CalendarDays, Euro, Search, Plus, RefreshCw, MoreHorizontal } from 'lucide-react';
 import LockScreen from './components/LockScreen.jsx';
-import Revenue from './pages/Revenue.jsx';
+import Fatturato from './os/revenue-tabs.jsx';
 import { useStore } from './os/store.js';
 import { Ctx, Overlay, useIsPhone } from './os/ui.jsx';
 import { TaskSheet, NewSheet, Palette } from './os/dialogs.jsx';
@@ -14,11 +14,11 @@ const PAGES = [
   { id: 'clienti',   label: 'Clienti',   Icon: Users,        Page: Clients },
   { id: 'call',      label: 'Call',      Icon: Phone,        Page: Calls },
   { id: 'piano',     label: 'Piano',     Icon: CalendarDays, Page: Plan },
-  { id: 'fatturato', label: 'Fatturato', Icon: Euro,         Page: Revenue },
+  { id: 'fatturato', label: 'Fatturato', Icon: Euro,         Page: Fatturato },
 ];
 
 const readRoute = () => window.location.hash.replace(/^#\/?/, '') || 'oggi';
-const SOURCE = { clienti: 'Progetti', tasks: 'Task', calls: 'Call', milestones: 'Roadmap' };
+const SOURCE = { clienti: 'Progetti', tasks: 'Task', calls: 'Call', milestones: 'Roadmap', hours: 'Ore lavorate', scenarios: 'Scenari portafoglio' };
 
 export default function App() {
   const store = useStore();
@@ -93,7 +93,7 @@ export default function App() {
           {error && <div className="banner">{error} <button className="btn" onClick={store.load}>Riprova</button></div>}
           {failed.length > 0 && <div className="banner">Non riesco a leggere: {failed.map(k => `${SOURCE[k]} (${data.errors[k]})`).join(' · ')}</div>}
           {current.id === 'fatturato'
-            ? <Revenue />
+            ? <Fatturato view={param} />
             : !model
               ? !error && <p className="empty">Carico da Notion…</p>
               : clientPage ? <Client key={param} id={param} /> : <current.Page />}

@@ -309,3 +309,62 @@ a.row-title { color: inherit; text-decoration: none; }
   .checkin .chips { flex-basis: 100%; }
   .checkin .chips button { flex: 1; }
 }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.kpi { display: flex; flex-direction: column; gap: 5px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.kpi > span, .kpi > small { color: var(--muted); font-size: 12px; }
+.kpi > strong { font-size: 25px; letter-spacing: -.02em; }
+.bar { height: 6px; border-radius: 6px; background: var(--surface2); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+.bar i.over { background: var(--orange); }
+.settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; padding-bottom: 8px; }
+.settings label { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; font-size: 12px; color: var(--muted); }
+.config input:not([type=checkbox]), .config select { font: 13px var(--sans); color: var(--text); color-scheme: dark; background: var(--bg); border: 1px solid var(--border2); border-radius: 7px; padding: 6px 8px; min-width: 0; outline: 0; }
+.config input:focus, .config select:focus { border-color: var(--accent); }
+.config .block summary { padding-top: 0; }
+.portfolio { overflow-x: auto; padding-bottom: 14px; }
+.portfolio table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+.portfolio th { text-align: left; font-size: 11px; font-weight: 500; color: var(--muted); padding: 0 4px 8px; white-space: nowrap; }
+.portfolio td { padding: 6px 4px; border-top: 1px solid var(--border); vertical-align: top; white-space: nowrap; }
+.portfolio td.out { padding-top: 12px; font-size: 13px; }
+.portfolio td input[type=number] { width: 68px; }
+.portfolio .c-name input { width: 100%; min-width: 150px; }
+.portfolio td em { display: block; font-style: normal; font-size: 11px; color: var(--muted); margin-top: 3px; max-width: 90px; white-space: normal; }
+.portfolio .c-on input { width: 17px; height: 17px; margin-top: 7px; accent-color: var(--accent); }
+.portfolio .c-del button { color: var(--muted); padding: 7px 2px; }
+.portfolio tr.off td > *, .portfolio tr.off td.out { opacity: .45; }
+.portfolio tr.off .c-on > * { opacity: 1; }
+
+@media (max-width: 640px) {
+  .kpis { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kpi { padding: 11px 12px; }
+  .kpi > strong { font-size: 20px; }
+  .config input:not([type=checkbox]), .config select { font-size: 16px; width: 100%; }
+  .portfolio { overflow: visible; }
+  .portfolio table, .portfolio tbody { display: block; }
+  .portfolio thead { display: none; }
+  .portfolio tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 12px 0; border-top: 1px solid var(--border); }
+  .portfolio td { border: 0; padding: 0; white-space: normal; min-width: 0; }
+  .portfolio td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+  .portfolio td.out { padding: 0; font-size: 14px; }
+  .portfolio td input[type=number] { width: 100%; }
+  .portfolio td select { padding-left: 2px; padding-right: 0; }
+  .portfolio .c-name { grid-column: 1 / -1; grid-row: 1; padding: 0 36px; }
+  .portfolio .c-name input { min-width: 0; font-weight: 600; }
+  .portfolio .c-on { grid-row: 1; grid-column: 1; justify-self: start; z-index: 1; }
+  .portfolio .c-on input { width: 24px; height: 24px; margin-top: 8px; }
+  .portfolio .c-del { grid-row: 1; grid-column: 3; justify-self: end; z-index: 1; }
+  .portfolio .c-del button { min-height: 40px; }
+}
+
+@media (min-width: 641px) {
+  .portfolio { padding-left: 10px; padding-right: 10px; }
+  .portfolio th, .portfolio td { padding-left: 2px; padding-right: 2px; }
+  .portfolio td, .portfolio td.out { font-size: 12.5px; }
+  .portfolio td input:not([type=checkbox]), .portfolio td select { font-size: 12.5px; padding: 5px 4px; }
+  .portfolio td input[type=number] { width: 52px; appearance: textfield; -moz-appearance: textfield; }
+  .portfolio td input[type=number]::-webkit-inner-spin-button { display: none; }
+  .portfolio td input[type=number][aria-label^="Fee"] { width: 62px; }
+  .portfolio .c-name input { min-width: 120px; }
+  .portfolio td em { max-width: 66px; }
+}

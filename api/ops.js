@@ -1,4 +1,4 @@
-// api/ops.js — Vercel Serverless Function (read-only): tasks, calls, roadmap per client
+// api/ops.js — Vercel Serverless Function: reads and writes the Notion operational databases
 
 import { checkAccess, pageBelongsTo } from './_auth.js';
 
@@ -7,6 +7,7 @@ const DB = {
   calls:   process.env.NOTION_CALLS_DB_ID   || '440f4d7241f38152acbef198b1661f4e',
   roadmap: process.env.NOTION_ROADMAP_DB_ID || '3c0f4d7241f3803bacdef44752aa071d',
   time:    process.env.NOTION_TIME_DB_ID    || '442f4d7241f3818a98b4faf49245ab89',
+  scenarios: process.env.NOTION_SCENARIOS_DB_ID || '443f4d7241f38123a8cfe74202020984',
 };
 // The tasks database holds two data sources (one is an empty leftover), which the
 // 2022-06-28 API rejects, so tasks are read straight from their data source.
@@ -27,6 +28,10 @@ const status = v => ({ status: { name: v } });
 const rel    = v => ({ relation: v ? [{ id: v }] : [] });
 const number = v => ({ number: Math.min(24, Math.max(0, Number(v) || 0)) });
 
+const check  = v => ({ checkbox: !!v });
+// Notion caps each rich text item at 2000 characters, so long JSON is split
+const long   = v => ({ rich_text: (String(v).match(/[\s\S]{1,2000}/g) ?? []).slice(0, 100).map(content => ({ text: { content } })) });
+
 // Only these fields can ever be written: request key -> [Notion property, encoder]
 const FIELDS = {
   task: {
@@ -42,12 +47,13 @@ const FIELDS = {
     titolo: ['Voce', title], data: ['Data', date], ore: ['Ore', number], nota: ['Nota', rich],
     progettoId: ['Cliente', rel], taskId: ['Task', rel],
   },
+  scenario: { nome: ['Nome', title], dati: ['Dati', long], archiviato: ['Archiviato', check] },
   client: {
     prossimoContatto: ['Prossimo contatto', date], ultimoFollowUp: ['Ultimo Follow Up', date],
     note: ['Note', rich], umore: ['Umore Cliente', select], fase: ['Fase', select],
   },
 };
-const REQUIRED = { task: 'title', call: 'titolo', milestone: 'nome', time: 'titolo' };
+const REQUIRED = { task: 'title', call: 'titolo', milestone: 'nome', time: 'titolo', scenario: 'nome' };
 
 async function readBody(req) {
   if (req.body && typeof req.body === 'object') return req.body;
@@ -68,7 +74,7 @@ async function write(req, res, { token, headers, progetti }) {
     }
     if (!Object.keys(properties).length) return res.status(400).json({ error: 'Niente da salvare' });
 
-    const parents = { task: TASKS_DATA_SOURCE, call: DB.calls, milestone: DB.roadmap, client: progetti, time: DB.time };
+    const parents = { task: TASKS_DATA_SOURCE, call: DB.calls, milestone: DB.roadmap, client: progetti, time: DB.time, scenario: DB.scenarios };
     const h = { ...headers, 'Notion-Version': '2025-09-03' };
     let r;
     if (req.method === 'PATCH') {
@@ -141,6 +147,7 @@ export default async function handler(req, res) {
     calls:      () => queryAll(`databases/${DB.calls}`),
     milestones: () => queryAll(`databases/${DB.roadmap}`),
     hours:      () => queryAll(`databases/${DB.time}`),
+    scenarios:  () => queryAll(`databases/${DB.scenarios}`),
   };
 
   const keys = Object.keys(sources);
@@ -232,8 +239,12 @@ export default async function handler(req, res) {
     };
   });
 
+  const scenarios = raw.scenarios
+    .filter(page => !page.properties.Archiviato?.checkbox)
+    .map(page => ({ id: page.id, nome: text(page.properties.Nome?.title) || 'Scenario', dati: text(page.properties.Dati?.rich_text) }));
+
   return res.status(200).json({
-    hours, clienti, tasks, calls, milestones, errors,
+    scenarios, hours, clienti, tasks, calls, milestones, errors,
     generatedAt: new Date().toISOString(),
   });
 }

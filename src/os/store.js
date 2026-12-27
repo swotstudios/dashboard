@@ -3,7 +3,7 @@ import { fetchOps, createItem, updateItem, buildOps, todayStr } from '../lib/ops
 import { fetchData } from '../lib/notion.js';
 import { mrrByClient } from '../lib/time.js';
 
-const LISTS = { task: 'tasks', call: 'calls', milestone: 'milestones', client: 'clienti', time: 'hours' };
+const LISTS = { task: 'tasks', call: 'calls', milestone: 'milestones', client: 'clienti', time: 'hours', scenario: 'scenarios' };
 
 export function useStore() {
   const [data, setData]       = useState(null);
@@ -22,7 +22,7 @@ export function useStore() {
     try {
       // revenue only enriches the view: if it fails, the rest still loads
       const [ops, revenue] = await Promise.all([fetchOps(), fetchData().catch(() => ({ fatture: [] }))]);
-      setData({ ...ops, hours: ops.hours ?? [], fatture: revenue.fatture });
+      setData({ ...ops, hours: ops.hours ?? [], scenarios: ops.scenarios ?? [], fatture: revenue.fatture });
     }
     catch (e) { setError(e.message); }
     finally { setLoading(false); }
